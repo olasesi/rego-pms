@@ -63,9 +63,14 @@ Bootstrap the database on first boot (the server seeds idempotently):
 
 ```bash
 cd api
-npm run db:sync
-npm run db:seed
+npm run db:migrate         # apply versioned migrations (creates the schema)
+npm run db:migrate:status  # show applied/pending migrations
+npm run db:seed            # seed roles, permissions and the admin user
 ```
+
+`npm run dev` uses `sequelize.sync()` for a fast schema refresh. Use
+`npm run db:migrate` whenever you want to rehearse the production path; the
+migration runner is idempotent and safe to run repeatedly.
 
 Seeded admin: `admin@pms.local` / `ChangeMe123!` (change immediately).
 
@@ -165,10 +170,36 @@ Notes:
 - Replace `pms.example.com` in `configmap.yaml` and `ingress.yaml`.
 - The `cert-manager.io/cluster-issuer` annotation assumes cert-manager is
   installed; remove it to use an existing TLS secret.
-- The API performs schema sync on boot (`alter: false`). For destructive
-  migrations, run them as a separate Job before rolling out.
+- The API runs pending database migrations on boot in production
+  (`NODE_ENV=production`), guarded by a MySQL advisory lock so replicas cannot
+  race. Development keeps using `sequelize.sync()`.
+- To run migrations as a dedicated pre-deploy Job instead, execute
+  `node dist/database/migrate-cli.js` in the API image and start the API with
+  `NODE_ENV=production` once it succeeds. The same image is used for both.
 - MySQL and Redis manifests are suitable for a single-zone starter deployment;
   use a managed database and Redis for multi-zone production.
+
+### Database migrations
+
+Migrations live in `api/src/database/migrations` and are applied in order by
+`api/src/database/migrator.ts`. Applied names are recorded in the
+`sequelize_meta` table.
+
+```bash
+# Local / CI (TypeScript, via tsx)
+npm run db:migrate
+npm run db:migrate:status
+
+# Container image (compiled JavaScript, no dev dependencies)
+node dist/database/migrate-cli.js
+node dist/database/migrate-cli.js --status
+```
+
+The first migration materialises the Sequelize models (`sync({ alter: false })`)
+so a fresh database and an existing development database converge. The second
+migration verifies every model index exists, adding any that are missing. New
+migrations must be appended to `api/src/database/migrations/index.ts`; never
+rename or reorder a migration that has already shipped.
 
 ---
 

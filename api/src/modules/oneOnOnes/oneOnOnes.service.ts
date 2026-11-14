@@ -33,6 +33,22 @@ const meetingIncludes = [
   { model: OneOnOneAgendaItem, as: 'agendaItems' },
 ];
 
+export interface AgendaVisibility {
+  isPrivate: boolean;
+  createdById: number | null;
+  managerId: number | null;
+  userId: number | null | undefined;
+  isAdmin: boolean;
+  canManage: boolean;
+}
+
+/** Private agenda items are visible to their author, the series manager and admins. */
+export const canViewAgendaItem = (visibility: AgendaVisibility): boolean => {
+  if (!visibility.isPrivate) return true;
+  if (visibility.isAdmin || visibility.canManage) return true;
+  return visibility.createdById === visibility.userId || visibility.managerId === visibility.userId;
+};
+
 export class OneOnOneService extends CrudService {
   constructor() {
     super({
@@ -125,13 +141,15 @@ export class OneOnOneService extends CrudService {
     });
     if (!item) throw new ApiError(404, 'oneOnOne.agendaItemNotFound');
     const series = await this.loadSeries((item as any).meeting.seriesId, req);
-    if (item.isPrivate) {
-      const id = req.user?.id;
-      const visible = item.createdById === id || series.managerId === id;
-      if (!visible && !isAdmin(req) && !hasPermission(req, 'one_on_ones:manage')) {
-        throw new ApiError(403, 'auth.forbidden');
-      }
-    }
+    const visible = canViewAgendaItem({
+      isPrivate: Boolean(item.isPrivate),
+      createdById: item.createdById,
+      managerId: series.managerId,
+      userId: req.user?.id,
+      isAdmin: isAdmin(req),
+      canManage: hasPermission(req, 'one_on_ones:manage'),
+    });
+    if (!visible) throw new ApiError(403, 'auth.forbidden');
     return item;
   }
 

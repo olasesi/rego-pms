@@ -10,8 +10,31 @@ import { CrudService } from '../../common/services/crud';
 import { sequelize } from '../../config/database';
 import { ApiError } from '../../common/utils/ApiError';
 import { actorId, hasPermission, isAdmin, tenantScope } from '../../common/utils/access';
+import { round2 } from '../../common/utils/helpers';
 
 const userSummary = ['id', 'firstName', 'lastName', 'email', 'avatarUrl', 'title'];
+
+/** Salary bands must be ordered min ≤ mid ≤ max. */
+export const assertValidSalaryBand = (min: number, mid: number, max: number): void => {
+  if (![min, mid, max].every(Number.isFinite) || min > mid || mid > max) {
+    throw new ApiError(400, 'compensation.invalidBand');
+  }
+};
+
+export interface CompensationLike {
+  type: string;
+  frequency: string;
+  amount: number;
+}
+
+/** Annualise salary records: monthly × 12, one-off excluded, everything else as-is. */
+export const annualSalaryOf = (records: CompensationLike[]): number => {
+  const annual = records
+    .filter((record) => record.type === 'salary')
+    .map((record) => (record.frequency === 'monthly' ? record.amount * 12 : record.frequency === 'one_time' ? 0 : record.amount))
+    .reduce((sum, value) => sum + value, 0);
+  return round2(annual);
+};
 
 export class CompensationBandService extends CrudService {
   constructor() {
@@ -24,19 +47,13 @@ export class CompensationBandService extends CrudService {
       defaultSortBy: 'name',
       notFoundKey: 'compensation.bandNotFound',
       validateCreate: (data) => {
-        const min = Number(data.minSalary);
-        const mid = Number(data.midSalary);
-        const max = Number(data.maxSalary);
-        if (min > mid || mid > max) throw new ApiError(400, 'compensation.invalidBand');
+        assertValidSalaryBand(Number(data.minSalary), Number(data.midSalary), Number(data.maxSalary));
       },
       validateUpdate: (data, id, req) => {
         void id;
         void req;
         if (data.minSalary != null && data.midSalary != null && data.maxSalary != null) {
-          const min = Number(data.minSalary);
-          const mid = Number(data.midSalary);
-          const max = Number(data.maxSalary);
-          if (min > mid || mid > max) throw new ApiError(400, 'compensation.invalidBand');
+          assertValidSalaryBand(Number(data.minSalary), Number(data.midSalary), Number(data.maxSalary));
         }
       },
     });
@@ -92,13 +109,9 @@ export class CompensationRecordService extends CrudService {
       throw new ApiError(403, 'auth.forbidden');
     }
     const records = await CompensationRecord.findAll({ where: { userId, ...tenantScope(req) } });
-    const annual = records
-      .filter((r) => r.type === 'salary')
-      .map((r) => (r.frequency === 'monthly' ? r.amount * 12 : r.frequency === 'one_time' ? 0 : r.amount))
-      .reduce((sum, v) => sum + v, 0);
     return {
       userId,
-      annualSalary: Math.round(annual * 100) / 100,
+      annualSalary: annualSalaryOf(records),
       currency: records[0]?.currency ?? null,
       records: records.length,
     };

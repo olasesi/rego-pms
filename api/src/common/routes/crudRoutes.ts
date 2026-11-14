@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
 import { authenticate } from '../middleware/authenticate';
@@ -11,6 +11,10 @@ import { parseId } from '../utils/query';
 export interface CrudRoutesOptions {
   readPermission: string;
   writePermission: string;
+  /** Optional finer-grained overrides; fall back to `writePermission`. */
+  createPermission?: string;
+  updatePermission?: string;
+  deletePermission?: string;
   createSchema?: z.ZodTypeAny;
   updateSchema?: z.ZodTypeAny;
   searchSchema?: z.ZodTypeAny;
@@ -43,7 +47,7 @@ export function registerCrudRoutes(
     router.post(
       '/',
       authenticate,
-      authorize(writePermission),
+      authorize(options.createPermission ?? writePermission),
       validate(options.createSchema),
       asyncHandler(async (req, res) => {
         const record = await service.create(req.body, req);
@@ -66,7 +70,7 @@ export function registerCrudRoutes(
     router.patch(
       '/:id',
       authenticate,
-      authorize(writePermission),
+      authorize(options.updatePermission ?? writePermission),
       validate(options.updateSchema),
       asyncHandler(async (req, res) => {
         const record = await service.update(parseId(req.params.id), req.body, req);
@@ -79,7 +83,7 @@ export function registerCrudRoutes(
     router.delete(
       '/:id',
       authenticate,
-      authorize(writePermission),
+      authorize(options.deletePermission ?? writePermission),
       asyncHandler(async (req, res) => {
         await service.remove(parseId(req.params.id), req);
         return sendEmpty(res);

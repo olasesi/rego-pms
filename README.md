@@ -125,7 +125,7 @@ npm run typecheck && npm run lint && npm test && npm run build
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Current suites: 37 API tests (7 suites) and 23 web tests (5 suites), plus
+Current suites: 60 API tests (8 suites) and 23 web tests (5 suites), plus
 locale parity checks for all seven languages.
 
 ## Scripts
@@ -137,7 +137,9 @@ locale parity checks for all seven languages.
 | `npm run typecheck` | `api/`, root | TypeScript checks |
 | `npm run lint` | `api/`, root | ESLint |
 | `npm test` | `api/`, root | Jest / Vitest |
-| `npm run db:sync` | `api/` | Sync schema |
+| `npm run db:migrate` | `api/` | Apply versioned migrations |
+| `npm run db:migrate:status` | `api/` | Show applied/pending migrations |
+| `npm run db:sync` | `api/` | Sync schema (development) |
 | `npm run db:seed` | `api/` | Seed roles, permissions, admin |
 | `npm run db:reset` | `api/` | Sync + seed |
 | `npm run format` | `api/`, root | Prettier |

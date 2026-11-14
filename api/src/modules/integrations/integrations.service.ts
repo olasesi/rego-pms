@@ -12,15 +12,20 @@ import { enqueue } from '../../queues';
 
 const KEY_PREFIX = 'pms_';
 
-const hashSecret = (secret: string): string => crypto.createHash('sha256').update(secret).digest('hex');
+export const hashSecret = (secret: string): string => crypto.createHash('sha256').update(secret).digest('hex');
 
-const isPrivateHost = (hostname: string): boolean => {
+/** Block SSRF targets when delivering webhooks from production. */
+export const isPrivateHost = (hostname: string): boolean => {
   const host = hostname.toLowerCase();
   if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.endsWith('.local')) return true;
   if (/^10\./.test(host) || /^192\.168\./.test(host) || /^169\.254\./.test(host)) return true;
   if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
   return false;
 };
+
+/** Whether a webhook subscription covers an event (`*` matches everything). */
+export const webhookSubscribesTo = (events: readonly string[] | null | undefined, event: string): boolean =>
+  Array.isArray(events) && (events.includes(event) || events.includes('*'));
 
 export class ApiKeyService {
   async list(req: Request): Promise<any[]> {
@@ -116,6 +121,9 @@ export class WebhookService extends CrudService {
 const signPayload = (secret: string, body: string): string =>
   `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
 
+/** HMAC-SHA256 signature sent in `x-pms-signature`; exported for verification tests. */
+export const webhookSignature = signPayload;
+
 async function dispatchToWebhook(webhook: Webhook, event: string, data: Record<string, unknown>): Promise<WebhookDelivery> {
   const payload = { event, data, timestamp: new Date().toISOString() };
   const body = JSON.stringify(payload);
@@ -173,10 +181,7 @@ export async function dispatchWebhookEvent(
   if (orgId == null) return;
   try {
     const webhooks = await Webhook.findAll({ where: { orgId, isActive: true } });
-    const matching = webhooks.filter((webhook) => {
-      const events = Array.isArray(webhook.events) ? webhook.events : [];
-      return events.includes(event) || events.includes('*');
-    });
+    const matching = webhooks.filter((webhook) => webhookSubscribesTo(webhook.events, event));
     await Promise.allSettled(matching.map((webhook) => dispatchToWebhook(webhook, event, data)));
   } catch (err) {
     log.warn(`[webhooks] dispatch failed for ${event}`, { error: (err as Error).message });

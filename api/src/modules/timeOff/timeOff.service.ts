@@ -44,7 +44,31 @@ export class HolidayService extends CrudService {
   }
 }
 
-/** Count weekdays between two ISO dates (inclusive), excluding organisation holidays. */
+/** Count weekdays between two ISO dates (inclusive), excluding holidays. */
+export const countWorkingDays = (
+  startDate: string,
+  endDate: string,
+  holidayDates: Iterable<string> = [],
+  recurringMonthDays: Iterable<string> = [],
+): number => {
+  const start = new Date(`${startDate}T00:00:00Z`);
+  const end = new Date(`${endDate}T00:00:00Z`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) throw new ApiError(400, 'timeOff.invalidDates');
+  if (start > end) throw new ApiError(400, 'timeOff.invalidRange');
+
+  const holidays = new Set(holidayDates);
+  const recurring = new Set(recurringMonthDays);
+  let days = 0;
+  const cursor = new Date(start);
+  while (cursor <= end) {
+    const iso = cursor.toISOString().slice(0, 10);
+    const weekday = cursor.getUTCDay();
+    if (weekday !== 0 && weekday !== 6 && !holidays.has(iso) && !recurring.has(iso.slice(5))) days += 1;
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return days;
+};
+
 const workingDays = async (orgId: number | null, startDate: string, endDate: string): Promise<number> => {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
@@ -59,18 +83,12 @@ const workingDays = async (orgId: number | null, startDate: string, endDate: str
     where: { ...(orgId != null ? { orgId } : {}), isRecurring: true },
     attributes: ['date'],
   });
-  const recurringKeys = new Set(recurring.map((h) => h.date.slice(5)));
-  const holidayKeys = new Set(holidays.map((h) => h.date));
-
-  let days = 0;
-  const cursor = new Date(start);
-  while (cursor <= end) {
-    const iso = cursor.toISOString().slice(0, 10);
-    const weekday = cursor.getUTCDay();
-    if (weekday !== 0 && weekday !== 6 && !holidayKeys.has(iso) && !recurringKeys.has(iso.slice(5))) days += 1;
-    cursor.setUTCDate(cursor.getUTCDate() + 1);
-  }
-  return days;
+  return countWorkingDays(
+    startDate,
+    endDate,
+    holidays.map((holiday) => holiday.date),
+    recurring.map((holiday) => holiday.date.slice(5)),
+  );
 };
 
 const yearOf = (date: string): number => Number(date.slice(0, 4));

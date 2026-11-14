@@ -25,6 +25,9 @@
     "test:integration": "jest --testPathPattern='tests/integration'",
     "test:coverage": "jest --coverage",
     "db:sync": "cross-env NODE_ENV=development tsx scripts/syncDatabase.ts",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:migrate:status": "tsx scripts/migrate.ts --status",
+    "db:migrate:prod": "node dist/database/migrate-cli.js",
     "db:seed": "cross-env NODE_ENV=development tsx scripts/seedDatabase.ts",
     "db:reset": "cross-env NODE_ENV=development tsx scripts/syncDatabase.ts && npm run db:seed",
     "prepare": "husky"

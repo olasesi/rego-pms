@@ -9,7 +9,7 @@ import { startJobs } from './jobs';
 import { startQueueWorker, stopQueue } from './queues';
 
 export const bootstrap = async (): Promise<http.Server> => {
-  await initDatabase({ sync: true, alter: false });
+  await initDatabase();
   startQueueWorker();
   const server = createApp().listen(config.PORT, config.HOST, () => {
     log.info(`PMS API listening on http://${config.HOST}:${config.PORT}`);

@@ -1,4 +1,4 @@
-import { Token, User, UserRole, Role, Department, Organization } from '../../models';
+import { Token, User, UserRole, Role, Permission, Department, Organization } from '../../models';
 import { ApiError } from '../../common/utils/ApiError';
 import { hashPassword, verifyPassword, isValidPasswordStrength } from '../../common/security/password';
 import {
@@ -32,6 +32,8 @@ export interface AuthUserProfile {
   managerId: number | null;
   department?: unknown | null;
   manager?: unknown | null;
+  roles: string[];
+  permissions: string[];
 }
 
 export interface RegisterInput {
@@ -47,22 +49,32 @@ export interface RegisterInput {
   managerId?: number;
 }
 
-const publicUserProfile = (user: User): AuthUserProfile => ({
-  id: user.id,
-  orgId: user.orgId,
-  email: user.email,
-  firstName: user.firstName,
-  lastName: user.lastName,
-  title: user.title ?? null,
-  avatarUrl: user.avatarUrl ?? null,
-  locale: user.locale,
-  timezone: user.timezone,
-  status: user.status,
-  departmentId: user.departmentId ?? null,
-  managerId: user.managerId ?? null,
-  department: user.department ?? null,
-  manager: user.manager ?? null,
-});
+const publicUserProfile = (user: User): AuthUserProfile => {
+  const roles = new Set<string>();
+  const permissions = new Set<string>();
+  for (const role of user.roles ?? []) {
+    roles.add(role.key);
+    for (const permission of role.permissions ?? []) permissions.add(permission.key);
+  }
+  return {
+    id: user.id,
+    orgId: user.orgId,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    title: user.title ?? null,
+    avatarUrl: user.avatarUrl ?? null,
+    locale: user.locale,
+    timezone: user.timezone,
+    status: user.status,
+    departmentId: user.departmentId ?? null,
+    managerId: user.managerId ?? null,
+    department: user.department ?? null,
+    manager: user.manager ?? null,
+    roles: [...roles],
+    permissions: [...permissions],
+  };
+};
 
 async function ensureUniqueEmail(email: string): Promise<void> {
   const existing = await User.findOne({ where: { email }, attributes: ['id'] });
@@ -180,6 +192,14 @@ export class AuthService {
       include: [
         { model: Department, as: 'department', attributes: ['id', 'name'] },
         { model: User, as: 'manager', attributes: ['id', 'firstName', 'lastName', 'email'] },
+        {
+          model: Role,
+          as: 'roles',
+          through: { attributes: [] },
+          include: [
+            { model: Permission, as: 'permissions', through: { attributes: [] }, attributes: ['key'] },
+          ],
+        },
       ],
     });
     if (!user) throw new ApiError(404, 'user.notFound');

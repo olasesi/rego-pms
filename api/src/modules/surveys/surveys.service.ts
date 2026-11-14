@@ -28,6 +28,22 @@ export interface SurveyAnalytics {
   byDepartment: Array<{ departmentId: number | null; departmentName: string | null; responses: number; average: number | null }>;
 }
 
+/** Mean of numeric ratings, rounded to two decimals, or null when empty. */
+export const averageOf = (ratings: readonly number[]): number | null =>
+  ratings.length > 0 ? round2(ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length) : null;
+
+/** eNPS: promoters (9–10) minus detractors (0–6) as a percentage of responses. */
+export const calculateEnps = (ratings: readonly number[]): number | null => {
+  if (ratings.length === 0) return null;
+  const promoters = ratings.filter((rating) => rating >= 9).length;
+  const detractors = ratings.filter((rating) => rating <= 6).length;
+  return round2(((promoters - detractors) / ratings.length) * 100);
+};
+
+/** Participation as a bounded percentage; an empty audience yields zero. */
+export const calculateParticipationRate = (responses: number, audience: number): number =>
+  audience > 0 ? round2((responses / audience) * 100) : 0;
+
 export class SurveyService extends CrudService {
   constructor() {
     super({
@@ -182,7 +198,7 @@ export class SurveyService extends CrudService {
     const questionStats = questions.map((question) => {
       const list = answerByQuestion.get(question.id) ?? [];
       const ratings = list.map((a) => a.rating).filter((r): r is number => r != null);
-      const average = ratings.length > 0 ? round2(ratings.reduce((sum, r) => sum + r, 0) / ratings.length) : null;
+      const average = averageOf(ratings);
       const distribution: Record<string, number> = {};
       for (const answer of list) {
         const key =
@@ -194,10 +210,8 @@ export class SurveyService extends CrudService {
         if (key === '') continue;
         distribution[key] = (distribution[key] ?? 0) + 1;
       }
-      if (question.type === 'enps' && ratings.length > 0) {
-        const promoters = ratings.filter((r) => r >= 9).length;
-        const detractors = ratings.filter((r) => r <= 6).length;
-        enps = round2(((promoters - detractors) / ratings.length) * 100);
+      if (question.type === 'enps') {
+        enps = calculateEnps(ratings);
       }
       return {
         questionId: question.id,
@@ -235,17 +249,14 @@ export class SurveyService extends CrudService {
       },
       responses: responses.length,
       audience,
-      participationRate: audience > 0 ? round2((responses.length / audience) * 100) : 0,
+      participationRate: calculateParticipationRate(responses.length, audience),
       enps,
       questions: questionStats,
       byDepartment: [...departmentStats.entries()].map(([departmentId, entry]) => ({
         departmentId,
         departmentName: departmentId != null ? departmentNameOf(departmentNames, departmentId) : null,
         responses: entry.responses,
-        average:
-          entry.ratings.length > 0
-            ? round2(entry.ratings.reduce((sum, r) => sum + r, 0) / entry.ratings.length)
-            : null,
+        average: averageOf(entry.ratings),
       })),
     };
   }

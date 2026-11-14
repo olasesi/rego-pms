@@ -1,4 +1,4 @@
-import { Router } from 'express';
+﻿import { Router } from 'express';
 import { z } from 'zod';
 import { registerCrudRoutes } from '../../common/routes/crudRoutes';
 import { authenticate } from '../../common/middleware/authenticate';
@@ -47,6 +47,9 @@ const checkInSchema = z.object({
 registerCrudRoutes(router, goalService, {
   readPermission: 'goals:read',
   writePermission: 'goals:manage',
+  createPermission: 'goals:create',
+  updatePermission: 'goals:update',
+  deletePermission: 'goals:delete',
   createSchema: createGoalSchema,
   updateSchema: updateGoalSchema,
 });
@@ -56,22 +59,22 @@ router.get('/:id/key-results', authenticate, authorize('goals:read'), asyncHandl
   return sendOk(res, goal.keyResults ?? []);
 }));
 
-router.post('/:id/key-results', authenticate, authorize('goals:manage'), validate(createKeyResultSchema), asyncHandler(async (req, res) => {
+router.post('/:id/key-results', authenticate, authorize('goals:update'), validate(createKeyResultSchema), asyncHandler(async (req, res) => {
   const kr = await goalService.createKeyResult(parseId(req.params.id), req.body, req);
   return sendCreated(res, kr);
 }));
 
-router.patch('/:id/key-results/:krId', authenticate, authorize('goals:manage'), validate(updateKeyResultSchema), asyncHandler(async (req, res) => {
+router.patch('/:id/key-results/:krId', authenticate, authorize('goals:update'), validate(updateKeyResultSchema), asyncHandler(async (req, res) => {
   const kr = await goalService.updateKeyResult(parseId(req.params.id), parseId(req.params.krId), req.body, req);
   return sendOk(res, kr);
 }));
 
-router.delete('/:id/key-results/:krId', authenticate, authorize('goals:manage'), asyncHandler(async (req, res) => {
+router.delete('/:id/key-results/:krId', authenticate, authorize('goals:update'), asyncHandler(async (req, res) => {
   await goalService.removeKeyResult(parseId(req.params.id), parseId(req.params.krId), req);
   return sendEmpty(res);
 }));
 
-router.post('/:id/check-ins', authenticate, authorize('goals:manage'), validate(checkInSchema), asyncHandler(async (req, res) => {
+router.post('/:id/check-ins', authenticate, authorize('goals:update'), validate(checkInSchema), asyncHandler(async (req, res) => {
   const checkIn = await goalService.addCheckIn(parseId(req.params.id), req.body, req);
   return sendCreated(res, checkIn);
 }));

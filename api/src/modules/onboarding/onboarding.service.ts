@@ -26,6 +26,22 @@ const assignmentIncludes = [
   },
 ];
 
+export type AssignmentStatus = 'pending' | 'in_progress' | 'completed' | 'cancelled';
+
+/**
+ * Derive the parent assignment status from its task statuses. Completed and
+ * skipped tasks are terminal; any non-pending task means work has started.
+ */
+export const deriveAssignmentStatus = (
+  taskStatuses: readonly string[],
+  currentStatus: AssignmentStatus,
+): AssignmentStatus => {
+  const finished = taskStatuses.filter((status) => status === 'completed' || status === 'skipped').length;
+  if (taskStatuses.length > 0 && finished === taskStatuses.length) return 'completed';
+  if (taskStatuses.some((status) => status !== 'pending')) return 'in_progress';
+  return currentStatus === 'cancelled' ? 'cancelled' : 'pending';
+};
+
 export class OnboardingTemplateService extends CrudService {
   constructor() {
     super({
@@ -132,14 +148,16 @@ export class OnboardingService {
     const assignment = await OnboardingAssignment.findByPk(assignmentId);
     if (!assignment) throw new ApiError(404, 'onboarding.assignmentNotFound');
     const tasks = await OnboardingTaskProgress.findAll({ where: { assignmentId } });
-    const started = tasks.filter((t) => t.status !== 'pending').length;
-    const finished = tasks.filter((t) => t.status === 'completed' || t.status === 'skipped').length;
-    if (tasks.length > 0 && finished === tasks.length) {
-      await assignment.update({ status: 'completed', completedAt: assignment.completedAt ?? new Date() });
-    } else if (started > 0) {
-      await assignment.update({ status: 'in_progress', completedAt: null });
+    const status = deriveAssignmentStatus(
+      tasks.map((task) => task.status),
+      assignment.status as AssignmentStatus,
+    );
+    if (status === 'completed') {
+      await assignment.update({ status, completedAt: assignment.completedAt ?? new Date() });
+    } else if (status === 'in_progress') {
+      await assignment.update({ status, completedAt: null });
     } else {
-      await assignment.update({ status: assignment.status === 'cancelled' ? 'cancelled' : 'pending' });
+      await assignment.update({ status });
     }
     return assignment;
   }

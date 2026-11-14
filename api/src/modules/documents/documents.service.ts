@@ -12,6 +12,12 @@ const documentIncludes = [
   { model: DocumentTemplate, as: 'template', attributes: ['id', 'name', 'category', 'version'] },
 ];
 
+/** A document is expired when it has a due date strictly before `now`. */
+export const isDocumentExpired = (
+  expiresAt: string | Date | null | undefined,
+  now: Date = new Date(),
+): boolean => expiresAt != null && new Date(expiresAt).getTime() < now.getTime();
+
 export class DocumentTemplateService extends CrudService {
   constructor() {
     super({
@@ -105,7 +111,7 @@ export class DocumentService {
     const document = await this.findById(id, req);
     if (document.userId !== actorId(req)) throw new ApiError(403, 'auth.forbidden');
     if (document.status === 'acknowledged') throw new ApiError(409, 'documents.alreadyAcknowledged');
-    if (document.expiresAt && new Date(document.expiresAt).getTime() < Date.now()) {
+    if (isDocumentExpired(document.expiresAt)) {
       await document.update({ status: 'expired' });
       throw new ApiError(400, 'documents.expired');
     }
