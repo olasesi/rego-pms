@@ -1,3 +1,7 @@
+# Processed by the nginx image entrypoint (envsubst) at container start.
+# API_UPSTREAM defaults to `api:8000` for Docker Compose and is overridden to
+# `pms-api:8000` in Kubernetes. Only environment variables that exist are
+# substituted, so nginx variables such as $host and $uri are preserved.
 server {
     listen 8080;
     server_name _;
@@ -34,7 +38,7 @@ server {
 
     # REST API, GraphQL and health probes proxied to the API container.
     location ~ ^/(api|graphql|health|metrics)(/|$) {
-        proxy_pass http://api:8000;
+        proxy_pass http://${API_UPSTREAM};
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

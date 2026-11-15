@@ -12,7 +12,11 @@ RUN npm run build
 
 # ---- Stage 2: serve static assets ----
 FROM nginx:1.27-alpine AS runtime
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
+# The upstream host differs between Compose (`api`) and Kubernetes (`pms-api`).
+# The entrypoint expands ${API_UPSTREAM} when the container starts.
+ENV API_UPSTREAM=api:8000
+COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
+RUN rm -f /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

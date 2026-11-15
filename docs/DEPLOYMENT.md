@@ -167,6 +167,9 @@ kubectl -n pms set image deployment/pms-web web=ghcr.io/olasesi/rego-pms/web:<sh
 
 Notes:
 
+- The web image proxies `/api`, `/graphql`, `/health` and `/metrics` to
+  `API_UPSTREAM` (default `api:8000`). Docker Compose uses the `api` service
+  name; the Kubernetes manifest overrides it to `pms-api:8000`.
 - Replace `pms.example.com` in `configmap.yaml` and `ingress.yaml`.
 - The `cert-manager.io/cluster-issuer` annotation assumes cert-manager is
   installed; remove it to use an existing TLS secret.
@@ -220,6 +223,21 @@ The root `Jenkinsfile` runs:
 
 Required credentials: `ghcr-credentials`, `pms-kubeconfig`. Agent needs a
 `node20` tool, Docker and `kubectl`.
+
+Create the job as a **Multibranch Pipeline** (not a plain Pipeline job):
+
+1. Manage Jenkins → Tools → add a NodeJS installation named `node20`.
+2. Manage Jenkins → Credentials → add the `ghcr-credentials`
+   username/password and the `pms-kubeconfig` secret file.
+3. New Item → Multibranch Pipeline → add the Git repository and the branch
+   sources (`develop`, `main`, `master`, tags).
+4. Set the script path to `Jenkinsfile` and save. Jenkins scans the
+   repository and creates a build per branch.
+
+A Multibranch Pipeline is required because the image, scan, publish and deploy
+stages use `when { branch ... }`, which depends on `env.BRANCH_NAME`. A plain
+Pipeline job can still run the CI stages, but those conditional stages will
+not trigger.
 
 ### GitHub Actions
 
