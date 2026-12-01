@@ -20,7 +20,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 COPY src/locales ./dist/locales
-RUN addgroup -S pms && adduser -S pms -G pms && chown -R pms:pms /app
+RUN addgroup -S pms && adduser -S pms -G pms && mkdir -p /app/logs && chown -R pms:pms /app
 USER pms
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
